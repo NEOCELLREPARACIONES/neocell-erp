@@ -1,0 +1,830 @@
+// Prisma schema for NeoCell ERP - Servicio Técnico
+// Fase 2: esquema preparado para todos los dominios actuales y futuras integraciones.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// -----------------------------
+// Enumeraciones
+// -----------------------------
+enum EstadoReparacion {
+  CREADA
+  EN_REVISION
+  PENDIENTE_DE_APROBACION
+  EN_REPARACION
+  PENDIENTE_DE_RETIRO
+  ENTREGADA
+  CANCELADA
+  FINALIZADA
+}
+
+enum PaymentMethod {
+  EFECTIVO
+  TRANSFERENCIA
+  DEBITO
+  CREDITO
+  FASCRED
+  CRIPTOMONEDAS
+  PAGO_PENDIENTE
+  COMPROMETE_PAGO
+}
+
+enum PaymentState {
+  SIN_PAGAR
+  PARCIAL
+  PAGADO
+  VENCIDO
+}
+
+enum CashMovementType {
+  INGRESO
+  EGRESO
+  VENTA
+  COMPRA
+  DEVOLUCION
+  AJUSTE
+  GASTO
+}
+
+enum PurchaseStatus {
+  PENDIENTE
+  RECIBIDA
+  CANCELADA
+}
+
+enum SupplierStatus {
+  ACTIVO
+  INACTIVO
+}
+
+enum FiscalCondition {
+  RESPONSABLE_INSCRIPTO
+  MONOTRIBUTISTA
+  EXENTO
+  CONSUMIDOR_FINAL
+  NO_RESPONSABLE
+}
+
+enum EmployeeStatus {
+  ACTIVO
+  INACTIVO
+}
+
+enum EmployeeRole {
+  ADMINISTRADOR
+  TECNICO
+  VENDEDOR
+  SUPERVISOR
+  OPERATIVO
+  ADMINISTRATIVO
+}
+
+enum EmployeeActionType {
+  REPARACION
+  VENTA
+  APERTURA_CAJA
+  CIERRE_CAJA
+  STOCK
+  PRECIO
+  DESCUENTO
+  ACCION_IMPORTANTE
+}
+
+enum ProductStatus {
+  ACTIVO
+  INACTIVO
+}
+
+enum Visibility {
+  SI
+  NO
+}
+
+enum Currency {
+  ARS
+  USD
+  CRYPTO
+}
+
+enum RepairProcedure {
+  CAMBIO_DE_MODULO
+  CAMBIO_DE_BATERIA
+  CAMBIO_DE_PIN_DE_CARGA
+  CAMBIO_DE_PLACA_DE_CARGA
+  CAMBIO_DE_MICROFONO
+  CAMBIO_DE_AURICULAR
+  CAMBIO_DE_CAMARA
+  CAMBIO_DE_TAPA_TRASERA
+  CAMBIO_DE_VIDRIO
+  MICROSOLDADURA
+  SOFTWARE
+  DESBLOQUEO
+  ACTUALIZACION
+  FORMATEO
+  ELIMINACION_DE_CUENTA_GOOGLE
+  ELIMINACION_DE_CUENTA_APPLE
+  RECUPERACION_DE_DATOS
+  PASAJE_DE_DATOS
+  CONFIGURACION_DE_EQUIPO_NUEVO
+  DIAGNOSTICO
+  LIMPIEZA_INTERNA
+  MANTENIMIENTO_PREVENTIVO
+  REPARACION_PERSONALIZADA
+}
+
+enum InventoryMovementType {
+  INGRESO
+  EGRESO
+  RESERVA
+  AJUSTE
+}
+
+// -----------------------------
+// Modelos de seguridad y usuarios
+// -----------------------------
+model Rol {
+  id          Int       @id @default(autoincrement())
+  nombre      String    @unique
+  descripcion String?
+  permisos    Permiso[] @relation("RolPermisos")
+  usuarios    Usuario[]
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+}
+
+model Permiso {
+  id          Int     @id @default(autoincrement())
+  clave       String  @unique
+  descripcion String?
+  roles       Rol[]   @relation("RolPermisos")
+}
+
+model Usuario {
+  id                    Int                   @id @default(autoincrement())
+  email                 String                @unique
+  nombre                String
+  password              String
+  rolId                 Int
+  rol                   Rol                   @relation(fields: [rolId], references: [id])
+  creadoPorId           Int?
+  creadoPor             Usuario?              @relation("UsuarioCreadoPor", fields: [creadoPorId], references: [id])
+  creados               Usuario[]             @relation("UsuarioCreadoPor")
+  lastLogin             DateTime?
+  activo                Boolean               @default(true)
+  createdAt             DateTime              @default(now())
+  updatedAt             DateTime              @updatedAt
+  ventas                Venta[]
+  compras               Compra[]
+  auditorias            Auditoria[]
+  reparacionesAsignadas Reparacion[]          @relation("TecnicoReparaciones")
+  historialEquipos      HistorialEquipo[]
+  movimientosCaja       MovimientoCaja[]
+  movimientosProductos  MovimientoProducto[]
+  cajasSesiones         CajaSession[]
+  accionesEmpleado      EmpleadoAccion[]
+  reparacionHistoriales ReparacionHistorial[]
+  cajaPrestamos         CajaPrestamo[]
+  empleado              Empleado?             @relation("UsuarioEmpleado")
+  sessions              Session[]
+}
+
+model Session {
+  id         String    @id @default(uuid())
+  token      String    @unique
+  userId     Int
+  user       Usuario   @relation(fields: [userId], references: [id])
+  createdAt  DateTime  @default(now())
+  expiresAt  DateTime
+  lastUsedAt DateTime?
+}
+
+// -----------------------------
+// Modelos de clientes y equipos
+// -----------------------------
+model Cliente {
+  id           Int                 @id @default(autoincrement())
+  nombre       String
+  empresa      String?
+  primaryEmail String?
+  primaryPhone String?
+  whatsapp     String?
+  direccion    String?
+  ciudad       String?
+  provincia    String?
+  pais         String?
+  dniRuc       String?             @unique
+  status       String              @default("Activo")
+  labels       String[]            @default([])
+  createdAt    DateTime            @default(now())
+  updatedAt    DateTime            @updatedAt
+  equipos      Equipo[]
+  ventas       Venta[]
+  reparaciones Reparacion[]
+  phones       ClienteTelefono[]
+  emails       ClienteEmail[]
+  attachments  ClienteAttachment[]
+}
+
+model ClienteTelefono {
+  id         Int     @id @default(autoincrement())
+  clienteId  Int
+  cliente    Cliente @relation(fields: [clienteId], references: [id])
+  numero     String
+  tipo       String  @default("principal")
+  isWhatsapp Boolean @default(false)
+}
+
+model ClienteEmail {
+  id        Int     @id @default(autoincrement())
+  clienteId Int
+  cliente   Cliente @relation(fields: [clienteId], references: [id])
+  email     String
+  tipo      String  @default("principal")
+}
+
+model ClienteAttachment {
+  id          Int      @id @default(autoincrement())
+  clienteId   Int
+  cliente     Cliente  @relation(fields: [clienteId], references: [id])
+  nombre      String
+  url         String
+  contentType String?
+  uploadedAt  DateTime
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Equipo {
+  id                Int               @id @default(autoincrement())
+  clienteId         Int
+  cliente           Cliente           @relation(fields: [clienteId], references: [id])
+  marca             String?
+  modelo            String?
+  imei              String?
+  serial            String?
+  color             String?
+  capacidad         String?
+  estadoFisico      String?
+  estadoFuncional   String?
+  codigoInterno     String?
+  codigoBarras      String?
+  codigoQR          String?
+  fechaIngreso      DateTime          @default(now())
+  fechaEntrega      DateTime?
+  passwordProtected Boolean?
+  passwordHint      String?
+  cuentaGoogle      String?
+  cuentaApple       String?
+  observaciones     String?
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  reparaciones      Reparacion[]
+  garantias         Garantia[]
+  historial         HistorialEquipo[]
+  fotos             EquipoFoto[]
+  accesorios        EquipoAccesorio[]
+
+  @@index([serial], map: "idx_equipo_serial")
+}
+
+model EquipoFoto {
+  id         Int      @id @default(autoincrement())
+  equipoId   Int
+  equipo     Equipo   @relation(fields: [equipoId], references: [id])
+  url        String
+  altText    String?
+  uploadedAt DateTime
+}
+
+model EquipoAccesorio {
+  id       Int     @id @default(autoincrement())
+  equipoId Int
+  equipo   Equipo  @relation(fields: [equipoId], references: [id])
+  nombre   String
+  incluido Boolean @default(true)
+}
+
+model Garantia {
+  id           Int          @id @default(autoincrement())
+  descripcion  String?
+  inicio       DateTime
+  fin          DateTime
+  equipoId     Int?
+  equipo       Equipo?      @relation(fields: [equipoId], references: [id])
+  reparaciones Reparacion[]
+}
+
+model HistorialEquipo {
+  id        Int      @id @default(autoincrement())
+  equipoId  Int
+  equipo    Equipo   @relation(fields: [equipoId], references: [id])
+  tipo      String
+  nota      String?
+  fecha     DateTime @default(now())
+  creadoPor Int?
+  usuario   Usuario? @relation(fields: [creadoPor], references: [id])
+}
+
+// -----------------------------
+// Modelos de inventario, compras y proveedores
+// -----------------------------
+model Categoria {
+  id            Int        @id @default(autoincrement())
+  nombre        String     @unique
+  productos     Producto[]
+  subcategorias Producto[] @relation("CategoriaSubcategoria")
+}
+
+model Proveedor {
+  id                   Int                 @id @default(autoincrement())
+  codigoInterno        String              @unique
+  razonSocial          String
+  nombreComercial      String?
+  cuit                 String              @unique
+  condicionFiscal      FiscalCondition
+  personaContacto      String?
+  telefono             String?
+  whatsapp             String?
+  email                String?
+  direccion            String?
+  ciudad               String?
+  provincia            String?
+  pais                 String?
+  observaciones        String?
+  estado               SupplierStatus      @default(ACTIVO)
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+  compras              Compra[]
+  productosPrincipales Producto[]          @relation("ProveedorPrincipal")
+  productoProveedores  ProductoProveedor[]
+}
+
+model Producto {
+  id                   Int                  @id @default(autoincrement())
+  nombre               String
+  sku                  String?              @unique
+  descripcion          String?
+  descripcionIA        String?
+  categoriaId          Int?
+  categoria            Categoria?           @relation(fields: [categoriaId], references: [id])
+  subcategoriaId       Int?
+  subcategoria         Categoria?           @relation("CategoriaSubcategoria", fields: [subcategoriaId], references: [id])
+  proveedorPrincipalId Int?
+  proveedorPrincipal   Proveedor?           @relation("ProveedorPrincipal", fields: [proveedorPrincipalId], references: [id])
+  precioCosto          Float?
+  precioUSD            Float?
+  cotizacionUSD        Float?
+  precioEfectivo       Float?
+  precioTransferencia  Float?
+  precioDebito         Float?
+  precioCredito        Float?
+  precioFasCred        Float?
+  precioCripto         Float?
+  gananciaAutomatica   Float?
+  margenGanancia       Float?
+  stock                Int                  @default(0)
+  stockMinimo          Int?                 @default(0)
+  stockReservado       Int                  @default(0)
+  estante              String?
+  visibleWeb           Visibility           @default(SI)
+  estado               ProductStatus        @default(ACTIVO)
+  marca                String?
+  modeloCompatible     String?
+  ubicacion            ProductoUbicacion?
+  compraItems          CompraItem[]
+  ventaItems           VentaItem[]
+  reparacionItems      ReparacionRepuesto[]
+  movimientos          MovimientoProducto[]
+  productoProveedores  ProductoProveedor[]
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+}
+
+model ProductoUbicacion {
+  id         Int      @id @default(autoincrement())
+  productoId Int      @unique
+  producto   Producto @relation(fields: [productoId], references: [id])
+  warehouse  String?
+  aisle      String?
+  shelf      String?
+  bin        String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now())
+}
+
+model ProductoProveedor {
+  id           Int       @id @default(autoincrement())
+  productoId   Int
+  producto     Producto  @relation(fields: [productoId], references: [id])
+  proveedorId  Int
+  proveedor    Proveedor @relation(fields: [proveedorId], references: [id])
+  contactEmail String?
+  contactPhone String?
+}
+
+model MovimientoProducto {
+  id          Int                   @id @default(autoincrement())
+  productoId  Int
+  producto    Producto              @relation(fields: [productoId], references: [id])
+  type        InventoryMovementType
+  quantity    Int
+  date        DateTime
+  reason      String?
+  referenceId Int?
+  userId      Int?
+  usuario     Usuario?              @relation(fields: [userId], references: [id])
+}
+
+model Compra {
+  id             Int                @id @default(autoincrement())
+  purchaseNumber String             @unique
+  proveedorId    Int
+  proveedor      Proveedor          @relation(fields: [proveedorId], references: [id])
+  usuarioId      Int?
+  usuario        Usuario?           @relation(fields: [usuarioId], references: [id])
+  fecha          DateTime           @default(now())
+  total          Float
+  currency       Currency           @default(ARS)
+  exchangeRate   Float?             @default(1)
+  discountTotal  Float?             @default(0)
+  taxTotal       Float?             @default(0)
+  extraCosts     Float?             @default(0)
+  status         PurchaseStatus     @default(PENDIENTE)
+  observaciones  String?
+  items          CompraItem[]
+  attachments    CompraAttachment[]
+  movimientos    MovimientoCaja[]
+  sucursalId     Int?
+  sucursal       Sucursal?          @relation(fields: [sucursalId], references: [id])
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+}
+
+model CompraItem {
+  id         Int      @id @default(autoincrement())
+  compraId   Int
+  compra     Compra   @relation(fields: [compraId], references: [id])
+  productoId Int
+  producto   Producto @relation(fields: [productoId], references: [id])
+  cantidad   Int
+  precioUnit Float
+}
+
+model CompraAttachment {
+  id          Int      @id @default(autoincrement())
+  compraId    Int
+  compra      Compra   @relation(fields: [compraId], references: [id])
+  filename    String
+  url         String?
+  contentType String?
+  uploadedAt  DateTime
+}
+
+// -----------------------------
+// Modelos de ventas
+// -----------------------------
+model Venta {
+  id                  Int              @id @default(autoincrement())
+  saleNumber          String           @unique
+  clienteId           Int?
+  cliente             Cliente?         @relation(fields: [clienteId], references: [id])
+  usuarioId           Int?
+  usuario             Usuario?         @relation(fields: [usuarioId], references: [id])
+  empleadoId          Int?
+  empleado            Empleado?        @relation("EmpleadoVentas", fields: [empleadoId], references: [id])
+  fecha               DateTime         @default(now())
+  total               Float
+  totalCosto          Float?           @default(0)
+  totalGanancia       Float?           @default(0)
+  descuentoTotal      Float?           @default(0)
+  impuestosTotal      Float?           @default(0)
+  paymentMethod       PaymentMethod    @default(EFECTIVO)
+  paymentState        PaymentState     @default(SIN_PAGAR)
+  fechaCompromisoPago DateTime?
+  fechaCobro          DateTime?
+  codigoBarras        String?
+  codigoQR            String?
+  ticketId            String?
+  facturaId           String?
+  whatsappMessageId   String?
+  reparacion          Reparacion?      @relation("ReparacionVenta")
+  pagos               VentaPago[]
+  items               VentaItem[]
+  movimientos         MovimientoCaja[]
+  sucursalId          Int?
+  sucursal            Sucursal?        @relation(fields: [sucursalId], references: [id])
+  createdAt           DateTime         @default(now())
+  updatedAt           DateTime         @default(now())
+}
+
+model VentaItem {
+  id          Int      @id @default(autoincrement())
+  ventaId     Int
+  venta       Venta    @relation(fields: [ventaId], references: [id])
+  productoId  Int
+  producto    Producto @relation(fields: [productoId], references: [id])
+  nombre      String?
+  cantidad    Int
+  precioUnit  Float
+  precioCosto Float?
+  descuento   Float?   @default(0)
+  impuestos   Float?   @default(0)
+}
+
+model VentaPago {
+  id         Int           @id @default(autoincrement())
+  ventaId    Int
+  venta      Venta         @relation(fields: [ventaId], references: [id])
+  method     PaymentMethod
+  amount     Float
+  fecha      DateTime
+  status     PaymentState
+  referencia String?
+  nota       String?
+}
+
+// -----------------------------
+// Modelos de caja y préstamos
+// -----------------------------
+model Caja {
+  id          Int              @id @default(autoincrement())
+  nombre      String           @unique
+  saldo       Float            @default(0)
+  moneda      String           @default("PEN")
+  sucursalId  Int?
+  sucursal    Sucursal?        @relation(fields: [sucursalId], references: [id])
+  sessions    CajaSession[]
+  movimientos MovimientoCaja[]
+  prestamos   CajaPrestamo[]
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+}
+
+model CajaSession {
+  id                 Int              @id @default(autoincrement())
+  cajaId             Int
+  caja               Caja             @relation(fields: [cajaId], references: [id])
+  registerName       String?
+  status             String           @default("Abierta")
+  aperturaAutomatica Boolean          @default(true)
+  initialBalance     Float
+  currentBalance     Float
+  finalBalance       Float?
+  arqueoBalance      Float?
+  observaciones      String?
+  usuarioId          Int
+  usuario            Usuario          @relation(fields: [usuarioId], references: [id])
+  empleadoId         Int?
+  empleado           Empleado?        @relation("EmpleadoCajaSesiones", fields: [empleadoId], references: [id])
+  openedAt           DateTime
+  closedAt           DateTime?
+  schedule           Json?
+  movimientos        MovimientoCaja[]
+  createdAt          DateTime         @default(now())
+  updatedAt          DateTime         @updatedAt
+}
+
+model CajaPrestamo {
+  id                  Int             @id @default(autoincrement())
+  cajaId              Int
+  caja                Caja            @relation(fields: [cajaId], references: [id])
+  borrower            String
+  amount              Float
+  currency            Currency        @default(ARS)
+  fechaPrestamo       DateTime
+  fechaDevolucion     DateTime?
+  status              String          @default("ACTIVO")
+  observaciones       String?
+  usuarioId           Int
+  usuario             Usuario         @relation(fields: [usuarioId], references: [id])
+  relatedMovimientoId Int?            @unique
+  relatedMovimiento   MovimientoCaja? @relation("MovimientoCajaPrestamo", fields: [relatedMovimientoId], references: [id])
+  createdAt           DateTime        @default(now())
+  updatedAt           DateTime        @updatedAt
+}
+
+model MovimientoCaja {
+  id            Int              @id @default(autoincrement())
+  cajaId        Int
+  caja          Caja             @relation(fields: [cajaId], references: [id])
+  cajaSessionId Int?
+  cajaSession   CajaSession?     @relation(fields: [cajaSessionId], references: [id])
+  tipo          CashMovementType
+  monto         Float
+  descripcion   String?
+  categoria     String?
+  referencia    String?
+  usuarioId     Int?
+  usuario       Usuario?         @relation(fields: [usuarioId], references: [id])
+  fecha         DateTime         @default(now())
+  reparacionId  Int?
+  reparacion    Reparacion?      @relation(fields: [reparacionId], references: [id])
+  compraId      Int?
+  compra        Compra?          @relation(fields: [compraId], references: [id])
+  ventaId       Int?
+  venta         Venta?           @relation(fields: [ventaId], references: [id])
+  prestamo      CajaPrestamo?    @relation("MovimientoCajaPrestamo")
+}
+
+// -----------------------------
+// Modelos de reparaciones detalladas
+// -----------------------------
+model Reparacion {
+  id                     Int                         @id @default(autoincrement())
+  orderNumber            String                      @unique
+  clienteId              Int
+  cliente                Cliente                     @relation(fields: [clienteId], references: [id])
+  equipoId               Int
+  equipo                 Equipo                      @relation(fields: [equipoId], references: [id])
+  tecnicoId              Int?
+  tecnico                Usuario?                    @relation("TecnicoReparaciones", fields: [tecnicoId], references: [id])
+  status                 EstadoReparacion            @default(CREADA)
+  priority               String                      @default("Media")
+  fechaIngreso           DateTime                    @default(now())
+  fechaPrometidaRetiro   DateTime?
+  fechaEstimadaEntrega   DateTime?
+  fechaRealEntrega       DateTime?
+  diagnostico            String?
+  presupuesto            Float?
+  manoObra               Float?
+  garantiaAplicada       Boolean                     @default(false)
+  garantiaId             Int?
+  garantia               Garantia?                   @relation(fields: [garantiaId], references: [id])
+  ventaId                Int?                        @unique
+  venta                  Venta?                      @relation("ReparacionVenta", fields: [ventaId], references: [id])
+  reparacionItems        ReparacionRepuesto[]
+  fotos                  ReparacionFoto[]
+  videos                 ReparacionVideo[]
+  attachments            ReparacionAttachment[]
+  historial              ReparacionHistorial[]
+  procedimientos         ReparacionProcedimiento[]
+  whatsappMessages       ReparacionWhatsappMessage[]
+  inventoryReservationId String?
+  empleadoId             Int?
+  empleado               Empleado?                   @relation("EmpleadoReparaciones", fields: [empleadoId], references: [id])
+  movimientos            MovimientoCaja[]
+  aiRecommendations      String[]                    @default([])
+  createdAt              DateTime                    @default(now())
+  updatedAt              DateTime                    @updatedAt
+}
+
+model ReparacionRepuesto {
+  id           Int        @id @default(autoincrement())
+  reparacionId Int
+  reparacion   Reparacion @relation(fields: [reparacionId], references: [id])
+  productoId   Int
+  producto     Producto   @relation(fields: [productoId], references: [id])
+  cantidad     Int
+  precioUnit   Float?
+}
+
+model ReparacionFoto {
+  id           Int        @id @default(autoincrement())
+  reparacionId Int
+  reparacion   Reparacion @relation(fields: [reparacionId], references: [id])
+  url          String
+  type         String
+  uploadedAt   DateTime
+}
+
+model ReparacionVideo {
+  id           Int        @id @default(autoincrement())
+  reparacionId Int
+  reparacion   Reparacion @relation(fields: [reparacionId], references: [id])
+  url          String
+  type         String
+  uploadedAt   DateTime
+}
+
+model ReparacionAttachment {
+  id           Int        @id @default(autoincrement())
+  reparacionId Int
+  reparacion   Reparacion @relation(fields: [reparacionId], references: [id])
+  nombre       String
+  url          String
+  contentType  String?
+  uploadedAt   DateTime
+}
+
+model ReparacionHistorial {
+  id           Int        @id @default(autoincrement())
+  reparacionId Int
+  reparacion   Reparacion @relation(fields: [reparacionId], references: [id])
+  evento       String
+  detalle      String?
+  fecha        DateTime
+  usuarioId    Int?
+  usuario      Usuario?   @relation(fields: [usuarioId], references: [id])
+}
+
+model ReparacionProcedimiento {
+  id                Int             @id @default(autoincrement())
+  reparacionId      Int
+  reparacion        Reparacion      @relation(fields: [reparacionId], references: [id])
+  procedure         RepairProcedure
+  cantidad          Int             @default(1)
+  customDescription String?
+}
+
+model ReparacionWhatsappMessage {
+  id           Int        @id @default(autoincrement())
+  reparacionId Int
+  reparacion   Reparacion @relation(fields: [reparacionId], references: [id])
+  direction    String
+  body         String
+  status       String
+  timestamp    DateTime
+}
+
+// -----------------------------
+// Modelos de empleados y sucursales
+// -----------------------------
+model Sucursal {
+  id        Int        @id @default(autoincrement())
+  nombre    String     @unique
+  direccion String?
+  ciudad    String?
+  provincia String?
+  pais      String?
+  telefono  String?
+  email     String?
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  empleados Empleado[]
+  cajas     Caja[]
+  ventas    Venta[]
+  compras   Compra[]
+}
+
+model Empleado {
+  id                   Int              @id @default(autoincrement())
+  usuarioId            Int?             @unique
+  usuario              Usuario?         @relation("UsuarioEmpleado", fields: [usuarioId], references: [id])
+  codigoInterno        String           @unique
+  nombre               String
+  apellido             String
+  dni                  String           @unique
+  fechaNacimiento      DateTime
+  telefono             String?
+  whatsapp             String?
+  email                String?
+  direccion            String?
+  fechaIngreso         DateTime
+  cargo                String
+  role                 EmployeeRole
+  estado               EmployeeStatus   @default(ACTIVO)
+  sucursalId           Int?
+  sucursal             Sucursal?        @relation(fields: [sucursalId], references: [id])
+  comisionVentas       Float?           @default(0)
+  comisionReparaciones Float?           @default(0)
+  salario              Float
+  observaciones        String?
+  fotografiaUrl        String?
+  firmaDigitalUrl      String?
+  reparaciones         Reparacion[]     @relation("EmpleadoReparaciones")
+  ventas               Venta[]          @relation("EmpleadoVentas")
+  cajaSesiones         CajaSession[]    @relation("EmpleadoCajaSesiones")
+  acciones             EmpleadoAccion[]
+  createdAt            DateTime         @default(now())
+  updatedAt            DateTime         @updatedAt
+}
+
+model EmpleadoAccion {
+  id          Int                @id @default(autoincrement())
+  empleadoId  Int
+  empleado    Empleado           @relation(fields: [empleadoId], references: [id])
+  type        EmployeeActionType
+  relatedId   Int?
+  descripcion String
+  fecha       DateTime
+  usuarioId   Int
+  usuario     Usuario            @relation(fields: [usuarioId], references: [id])
+}
+
+// -----------------------------
+// Auditoría y registros transversales
+// -----------------------------
+model Auditoria {
+  id        Int      @id @default(autoincrement())
+  usuarioId Int?
+  usuario   Usuario? @relation(fields: [usuarioId], references: [id])
+  entidad   String
+  entidadId Int
+  accion    String
+  cambios   Json?
+  ip        String?
+  createdAt DateTime @default(now())
+}
+
+// -----------------------------
+// Índices y consideraciones
+// -----------------------------
+// - Campos únicos y relaciones clave están normalizados.
+// - Se introdujeron modelos auxiliares para ubicaciones, proveedores alternativos y adjuntos.
+// - El esquema está preparado para escalar con sucursales, caja, inventario y empleados.

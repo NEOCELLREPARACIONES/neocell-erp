@@ -1,10 +1,3 @@
-import AppShell from "./components/layout/AppShell";
-import DashboardEmptyState from "./components/dashboard/DashboardEmptyState";
+import DashboardPage from "./(dashboard)/page";
 
-export default function Home() {
-  return (
-    <AppShell>
-      <DashboardEmptyState />
-    </AppShell>
-  );
-}
+export default DashboardPage;
